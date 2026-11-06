@@ -37,6 +37,13 @@ public final class ExpressionUtils {
                     "java.util.concurrent.Executor",
                     "java.sql.DriverManager"));
 
+    private static final Set<String> BLOCKED_TYPE_REFERENCE_PACKAGE_NAME_PREFIXES =
+            new HashSet<String>(Arrays.asList(
+                    "com.zaxxer.hikari.", "com.fasterxml.jackson.", "tools.jackson.",
+                    "org.apache.tomcat.jdbc.", "org.apache.commons.dbcp2.",
+                    "org.apache.commons.lang.reflect.", "org.apache.commons.lang3.reflect.",
+                    "org.springframework.core."));
+
 
 
     public static boolean isTypeAllowed(final String typeName) {
@@ -54,6 +61,23 @@ public final class ExpressionUtils {
         }
         // This is safe assuming we have disabled the capability of calling "java.lang" classes without package
         return true;
+    }
+
+
+
+    // Only for naming a type in an expression. isTypeAllowed() also guards method calls, and these
+    // prefixes must not reach those: it would forbid every call on a Spring or Jackson object.
+    public static boolean isTypeForbidden(final String typeName) {
+        Validate.notNull(typeName, "Type name cannot be null");
+        if (!isTypeAllowed(typeName)) {
+            return true;
+        }
+        for (final String prefix : BLOCKED_TYPE_REFERENCE_PACKAGE_NAME_PREFIXES) {
+            if (typeName.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
 

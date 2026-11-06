@@ -19,12 +19,16 @@
  */
 package org.thymeleaf.standard.expression;
 
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
+import org.thymeleaf.exceptions.TemplateProcessingException;
 import org.thymeleaf.expression.IExpressionObjects;
 
 /**
@@ -36,8 +40,21 @@ import org.thymeleaf.expression.IExpressionObjects;
  */
 final class OGNLExpressionObjectsWrapper extends HashMap<String, Object> {
 
+    private static final Set<String> RESTRICTED_EXPRESSION_OBJECT_NAMES =
+            Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
+                    StandardExpressionObjectFactory.CONTEXT_EXPRESSION_OBJECT_NAME,
+                    StandardExpressionObjectFactory.VARIABLES_EXPRESSION_OBJECT_NAME,
+                    StandardExpressionObjectFactory.ROOT_EXPRESSION_OBJECT_NAME,
+                    StandardExpressionObjectFactory.THIS_EXPRESSION_OBJECT_NAME,
+                    StandardExpressionObjectFactory.EXECUTION_INFO_OBJECT_NAME)));
+
     private final IExpressionObjects expressionObjects;
     private final boolean restrictedExpressionExecution;
+
+
+    static boolean isRestricted(final String name) {
+        return RESTRICTED_EXPRESSION_OBJECT_NAMES.contains(name);
+    }
 
 
     OGNLExpressionObjectsWrapper(final IExpressionObjects expressionObjects, final boolean restrictedExpressionExecution) {
@@ -61,6 +78,11 @@ final class OGNLExpressionObjectsWrapper extends HashMap<String, Object> {
     public Object get(final Object key) {
 
         if (this.expressionObjects.containsObject(key.toString())) {
+
+            if (this.restrictedExpressionExecution && RESTRICTED_EXPRESSION_OBJECT_NAMES.contains(key)) {
+                throw new TemplateProcessingException(
+                        String.format("Access to variable '%s' is forbidden in this context.", key));
+            }
 
             final Object expressionObject = this.expressionObjects.getObject(key.toString());
 

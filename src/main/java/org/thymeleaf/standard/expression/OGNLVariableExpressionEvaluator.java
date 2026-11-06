@@ -26,9 +26,11 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import ognl.ASTVarRef;
 import ognl.ClassResolver;
 import ognl.DefaultMemberAccess;
 import ognl.MemberAccess;
+import ognl.Node;
 import ognl.OgnlContext;
 import ognl.OgnlException;
 import ognl.OgnlRuntime;
@@ -113,24 +115,34 @@ public final class OGNLVariableExpressionEvaluator
         final IStandardVariableExpression expression,
         final StandardExpressionExecutionContext expContext,
         final boolean applyOGNLShortcuts) {
-       
+
+        final IEngineConfiguration configuration = context.getConfiguration();
+
+        final String exp = expression.getExpression();
+        final boolean useSelectionAsRoot = expression.getUseSelectionAsRoot();
+
+        if (exp == null) {
+            throw new TemplateProcessingException("Expression content is null, which is not allowed");
+        }
+
+        final ComputedOGNLExpression parsedExpression;
+        try {
+            parsedExpression =
+                    obtainComputedOGNLExpression(configuration, expression, exp, expContext, applyOGNLShortcuts);
+        } catch (final OgnlException e) {
+            throw new TemplateProcessingException(
+                    "Exception evaluating OGNL expression: \"" + expression.getExpression() + "\"", e);
+        }
+
+        if (expContext.getRestrictVariableAccess()) {
+            checkRestrictedVariables(parsedExpression.expression);
+        }
+
         try {
 
             if (logger.isTraceEnabled()) {
                 logger.trace("[THYMELEAF][{}] OGNL expression: evaluating expression \"{}\" on target", TemplateEngine.threadIndex(), expression.getExpression());
             }
-
-            final IEngineConfiguration configuration = context.getConfiguration();
-
-            final String exp = expression.getExpression();
-            final boolean useSelectionAsRoot = expression.getUseSelectionAsRoot();
-
-            if (exp == null) {
-                throw new TemplateProcessingException("Expression content is null, which is not allowed");
-            }
-
-            final ComputedOGNLExpression parsedExpression =
-                    obtainComputedOGNLExpression(configuration, expression, exp, expContext, applyOGNLShortcuts);
 
             final Map<String,Object> contextVariablesMap;
             if (parsedExpression.mightNeedExpressionObjects) {
@@ -338,6 +350,31 @@ public final class OGNLVariableExpressionEvaluator
     }
 
 
+    private static void checkRestrictedVariables(final Object parsedExpression) {
+        if (parsedExpression instanceof Node) {
+            checkRestrictedVariables((Node) parsedExpression);
+        }
+    }
+
+
+    private static void checkRestrictedVariables(final Node node) {
+        if (node instanceof ASTVarRef) {
+            final String varName = node.toString();
+            // All OGNL variable references start with '#'
+            if (varName.length() > 1) {
+                final String name = varName.substring(1);
+                if (OGNLExpressionObjectsWrapper.isRestricted(name)) {
+                    throw new TemplateProcessingException(
+                            String.format("Access to variable '%s' is forbidden in this context.", varName));
+                }
+            }
+        }
+        for (int i = 0; i < node.jjtGetNumChildren(); i++) {
+            checkRestrictedVariables(node.jjtGetChild(i));
+        }
+    }
+
+
 
 
     private static final class ComputedOGNLExpression {
@@ -366,7 +403,7 @@ public final class OGNLVariableExpressionEvaluator
 
         @Override
         public Class<?> classForName(final String className, final Map context) throws ClassNotFoundException {
-            if (className != null && !ExpressionUtils.isTypeAllowed(className)) {
+            if (className != null && ExpressionUtils.isTypeForbidden(className)) {
                 throw new TemplateProcessingException(
                         String.format(
                                 "Access is forbidden for type '%s' in Thymeleaf expressions. " +
