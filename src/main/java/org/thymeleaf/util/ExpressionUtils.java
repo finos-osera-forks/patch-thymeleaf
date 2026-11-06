@@ -40,9 +40,41 @@ public final class ExpressionUtils {
     private static final Set<String> BLOCKED_TYPE_REFERENCE_PACKAGE_NAME_PREFIXES =
             new HashSet<String>(Arrays.asList(
                     "com.zaxxer.hikari.", "com.fasterxml.jackson.", "tools.jackson.",
+                    "groovy.", "io.netty.", "kotlin.",
                     "org.apache.tomcat.jdbc.", "org.apache.commons.dbcp2.",
                     "org.apache.commons.lang.reflect.", "org.apache.commons.lang3.reflect.",
-                    "org.springframework.core."));
+                    "org.apache.logging.",
+                    "org.codehaus.groovy.", "org.eclipse.jetty.", "org.glassfish.",
+                    "org.jboss.", "org.jetbrains.kotlin.", "org.jruby.", "org.junit.",
+                    "org.mortbay.jetty.", "org.python.", "org.springframework.", "scala."));
+
+
+
+    public static String normalize(final String expression, boolean normalizeCase) {
+        if (expression == null) {
+            return null;
+        }
+        final String exp = (normalizeCase ? expression.toLowerCase() : expression);
+        StringBuilder strBuilder = null;
+        final int expLen = exp.length();
+        char c;
+        for (int i = 0; i < expLen; i++) {
+            c = exp.charAt(i);
+            if (c != '\n' && (c < '\u0020' || (c >= '\u007F' && c <= '\u009F') || Character.isWhitespace(c))) {
+                if (strBuilder == null) {
+                    strBuilder = new StringBuilder(expLen);
+                    strBuilder.append(exp, 0, i);
+                }
+                if (Character.isWhitespace(c)) {
+                    // For whitespaces (non-linefeed), we are simplifying to a regular whitespace char
+                    strBuilder.append(' ');
+                }
+            } else if (strBuilder != null) {
+                strBuilder.append(c);
+            }
+        }
+        return strBuilder == null ? exp : strBuilder.toString();
+    }
 
 
 
@@ -69,11 +101,12 @@ public final class ExpressionUtils {
     // prefixes must not reach those: it would forbid every call on a Spring or Jackson object.
     public static boolean isTypeForbidden(final String typeName) {
         Validate.notNull(typeName, "Type name cannot be null");
-        if (!isTypeAllowed(typeName)) {
+        final String normalizedTypeName = normalize(typeName, false);
+        if (!isTypeAllowed(normalizedTypeName)) {
             return true;
         }
         for (final String prefix : BLOCKED_TYPE_REFERENCE_PACKAGE_NAME_PREFIXES) {
-            if (typeName.startsWith(prefix)) {
+            if (normalizedTypeName.startsWith(prefix)) {
                 return true;
             }
         }
